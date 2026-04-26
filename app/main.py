@@ -29,17 +29,32 @@ class PredictionResponse(BaseModel):
     confidence: float
 
 
+def render_index(
+    request: Request,
+    message: str = "",
+    result: dict[str, float | str] | None = None,
+    error: str | None = None,
+) -> HTMLResponse:
+    context = {
+        "request": request,
+        "message": message,
+        "result": result,
+        "error": error,
+    }
+
+    try:
+        return templates.TemplateResponse(
+            request=request,
+            name="index.html",
+            context=context,
+        )
+    except TypeError:
+        return templates.TemplateResponse("index.html", context)
+
+
 @app.get("/", response_class=HTMLResponse)
 def read_root(request: Request) -> HTMLResponse:
-    return templates.TemplateResponse(
-        "index.html",
-        {
-            "request": request,
-            "message": "",
-            "result": None,
-            "error": None,
-        },
-    )
+    return render_index(request)
 
 
 @app.get("/predict")
@@ -73,12 +88,4 @@ def predict_form(request: Request, message: str = Form(...)) -> HTMLResponse:
         result = None
         error = "Prediction failed."
 
-    return templates.TemplateResponse(
-        "index.html",
-        {
-            "request": request,
-            "message": message,
-            "result": result,
-            "error": error,
-        },
-    )
+    return render_index(request, message=message, result=result, error=error)
