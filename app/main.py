@@ -1,52 +1,84 @@
-from fastapi import FastAPI, Request, Form
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
-import pickle
-import os
+from pydantic import BaseModel, Field
 
-app = FastAPI()
-
-# Templates
-templates = Jinja2Templates(directory="app/templates")
-
-# Load model & vectorizer
-model_path = "app/models/model.pkl"
-vectorizer_path = "app/models/vectorizer.pkl"
-
-model = None
-vectorizer = None
-
-if os.path.exists(model_path) and os.path.exists(vectorizer_path):
-    with open(model_path, "rb") as f:
-        model = pickle.load(f)
-    with open(vectorizer_path, "rb") as f:
-        vectorizer = pickle.load(f)
+from src.predict import predict_message
 
 
-# Home page
+BASE_DIR = Path(__file__).resolve().parent
+templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+
+app = FastAPI(
+    title="Email Spam Classifier API",
+    description="Predict whether an email or message is spam.",
+    version="1.0.0",
+)
+
+
+class PredictionRequest(BaseModel):
+    text: str = Field(..., min_length=1)
+
+
+class PredictionResponse(BaseModel):
+    prediction: str
+    confidence: float
+
+
 @app.get("/", response_class=HTMLResponse)
-def read_root(request: Request):
+def read_root(request: Request) -> HTMLResponse:
     return templates.TemplateResponse(
         "index.html",
-        {"request": request, "prediction": None}
+        {
+            "request": request,
+            "message": "",
+            "result": None,
+            "error": None,
+        },
     )
 
 
-# Prediction endpoint
-@app.post("/predict", response_class=HTMLResponse)
-def predict(request: Request, message: str = Form(...)):
-    if model is None or vectorizer is None:
-        prediction = "Model not loaded"
-    else:
-        data = vectorizer.transform([message])
-        result = model.predict(data)[0]
-        prediction = "Spam" if result == 1 else "Not Spam"
+@app.get("/predict")
+def predict_help() -> dict[str, str]:
+    return {
+        "message": "Use POST /predict with JSON: {'text': 'your message'}, or open / to use the web UI."
+    }
+
+
+@app.post("/predict", response_model=PredictionResponse)
+def predict(request: PredictionRequest) -> dict[str, float | str]:
+    try:
+        return predict_message(request.text)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail="Prediction failed.") from exc
+
+
+@app.post("/predict_form", response_class=HTMLResponse)
+def predict_form(request: Request, message: str = Form(...)) -> HTMLResponse:
+    try:
+        result = predict_message(message)
+        error = None
+    except (FileNotFoundError, ValueError) as exc:
+        result = None
+        error = str(exc)
+    except Exception:
+        result = None
+        error = "Prediction failed."
 
     return templates.TemplateResponse(
         "index.html",
         {
             "request": request,
-            "prediction": prediction,
-            "message": message
-        }
+            "message": message,
+            "result": result,
+            "error": error,
+        },
     )
