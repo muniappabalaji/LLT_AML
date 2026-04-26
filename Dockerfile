@@ -7,10 +7,17 @@ ENV NLTK_DATA=/usr/local/share/nltk_data
 WORKDIR /app
 
 COPY requirements.txt .
+
 RUN pip install --no-cache-dir -r requirements.txt
+
+# Download NLTK data
 RUN python -m nltk.downloader -d /usr/local/share/nltk_data stopwords
 
+# Copy code
 COPY . .
+
+# Train model during build
+RUN python src/model_training.py
 
 EXPOSE 8000
 

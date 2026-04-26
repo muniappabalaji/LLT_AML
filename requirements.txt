@@ -1,9 +1,7 @@
-pandas
-numpy
-scikit-learn
-nltk
 fastapi
 uvicorn
+scikit-learn
+pandas
 jinja2
 python-multipart
-joblib
+nltk
